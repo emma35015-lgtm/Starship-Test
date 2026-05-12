@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Starship · Super Heavy — Modelo 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #e9e9ec;
+    --bg-2: #dcdce0;
+    --ink: #15161a;
+    --ink-soft: #4a4b52;
+    --line: #b9b9c0;
+    --accent: #d63b27;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  #canvas-wrap { position: fixed; inset: 0; }
+  canvas { display: block; }
+
+/* HUD */
+.hud {
+position: fixed;
+pointer-events: none;
+z-index: 10;
+}
+.hud-tl { top: 22px; left: 26px; }
+.hud-tr { top: 22px; right: 26px; text-align: right; }
+.hud-bl { bottom: 22px; left: 26px; }
+.hud-br { bottom: 22px; right: 26px; pointer-events: auto; }
+
+.brand {
+font-family: ‘Syne’, sans-serif;
+font-weight: 800;
+font-size: 14px;
+letter-spacing: 0.18em;
+text-transform: uppercase;
+line-height: 1.1;
+}
+.brand .dot { color: var(–accent); }
+.sub {
+margin-top: 6px;
+font-size: 10px;
+color: var(–ink-soft);
+letter-spacing: 0.2em;
+text-transform: uppercase;
+}
+.meta {
+font-size: 10px;
+color: var(–ink-soft);
+letter-spacing: 0.18em;
+text-transform: uppercase;
+}
+.meta strong { color: var(–ink); font-weight: 500; }
+.meta .row { display: block; }
+.meta .row + .row { margin-top: 4px; }
+
+.ticker {
+font-size: 10px;
+color: var(–ink-soft);
+letter-spacing: 0.18em;
+text-transform: uppercase;
+display: flex;
+align-items: center;
+gap: 8px;
+}
+.ticker::before {
+content: “”;
+width: 6px; height: 6px;
+border-radius: 50%;
+background: var(–accent);
+box-shadow: 0 0 0 0 rgba(214,59,39,.55);
+animation: pulse 1.6s ease-out infinite;
+}
+@keyframes pulse {
+0%   { box-shadow: 0 0 0 0 rgba(214,59,39,.55); }
+100% { box-shadow: 0 0 0 10px rgba(214,59,39,0); }
+}
+
+/* Panel de controles */
+.panel {
+background: rgba(233,233,236,0.82);
+backdrop-filter: blur(14px);
+-webkit-backdrop-filter: blur(14px);
+border: 1px solid var(–line);
+padding: 14px 14px 12px;
+min-width: 230px;
+}
+.panel-title {
+font-size: 9px;
+letter-spacing: 0.3em;
+color: var(–ink-soft);
+text-transform: uppercase;
+margin-bottom: 10px;
+display: flex;
+justify-content: space-between;
+}
+.seg {
+display: grid;
+grid-template-columns: repeat(3, 1fr);
+gap: 4px;
+margin-bottom: 10px;
+}
+.seg button {
+appearance: none;
+border: 1px solid var(–line);
+background: transparent;
+color: var(–ink);
+font-family: inherit;
+font-size: 10px;
+letter-spacing: 0.14em;
+text-transform: uppercase;
+padding: 9px 6px;
+cursor: pointer;
+transition: all .18s ease;
+}
+.seg button:hover { background: rgba(0,0,0,.04); }
+.seg button.active {
+background: var(–ink);
+color: var(–bg);
+border-color: var(–ink);
+}
+.toggles {
+display: flex;
+gap: 14px;
+font-size: 10px;
+letter-spacing: 0.14em;
+text-transform: uppercase;
+color: var(–ink-soft);
+}
+.toggle {
+display: flex; align-items: center; gap: 6px;
+cursor: pointer;
+user-select: none;
+}
+.toggle input { display: none; }
+.toggle .sw {
+width: 24px; height: 12px;
+border: 1px solid var(–line);
+border-radius: 999px;
+position: relative;
+transition: background .18s ease;
+}
+.toggle .sw::after {
+content: “”;
+position: absolute;
+top: 1px; left: 1px;
+width: 8px; height: 8px;
+background: var(–ink-soft);
+border-radius: 50%;
+transition: all .18s ease;
+}
+.toggle input:checked + .sw { background: var(–ink); border-color: var(–ink); }
+.toggle input:checked + .sw::after { left: 13px; background: var(–bg); }
+
+/* corner ticks */
+.tick {
+position: fixed;
+width: 14px; height: 14px;
+border: 1px solid var(–ink);
+z-index: 5;
+pointer-events: none;
+}
+.tick.tl { top: 14px; left: 14px; border-right: none; border-bottom: none; }
+.tick.tr { top: 14px; right: 14px; border-left: none; border-bottom: none; }
+.tick.bl { bottom: 14px; left: 14px; border-right: none; border-top: none; }
+.tick.br { bottom: 14px; right: 14px; border-left: none; border-top: none; }
+
+/* loader */
+#loader {
+position: fixed; inset: 0;
+display: flex; align-items: center; justify-content: center;
+background: var(–bg);
+z-index: 100;
+transition: opacity .6s ease;
+font-size: 11px;
+letter-spacing: 0.3em;
+text-transform: uppercase;
+color: var(–ink-soft);
+}
+#loader.hidden { opacity: 0; pointer-events: none; }
+
+@media (max-width: 700px) {
+.hud-tr { display: none; }
+.panel { min-width: 200px; }
+.seg button { font-size: 9px; padding: 8px 4px; letter-spacing: 0.08em; }
+}
+</style>
+
+</head>
+<body>
+
+<div id="loader">Cargando · Starship</div>
+
+<span class="tick tl"></span>
+<span class="tick tr"></span>
+<span class="tick bl"></span>
+<span class="tick br"></span>
+
+<div id="canvas-wrap"></div>
+
+<!-- HUD -->
+
+<div class="hud hud-tl">
+  <div class="brand">STARSHIP<span class="dot">·</span>SUPER&nbsp;HEAVY</div>
+  <div class="sub">Modelo tridimensional · Vista interactiva</div>
+</div>
+
+<div class="hud hud-tr">
+  <div class="meta">
+    <span class="row"><strong>Altura</strong>&nbsp;&nbsp;121 m</span>
+    <span class="row"><strong>Diám.</strong>&nbsp;&nbsp;9 m</span>
+    <span class="row"><strong>Motores</strong>&nbsp;&nbsp;33 + 6</span>
+  </div>
+</div>
+
+<div class="hud hud-bl">
+  <div class="ticker"><span id="viewLabel">Vista completa</span></div>
+</div>
+
+<div class="hud hud-br">
+  <div class="panel">
+    <div class="panel-title"><span>Vista</span><span>v.1</span></div>
+    <div class="seg" id="viewSeg">
+      <button data-view="full" class="active">Completo</button>
+      <button data-view="ship">Starship</button>
+      <button data-view="booster">Booster</button>
+    </div>
+    <div class="toggles">
+      <label class="toggle">
+        <input type="checkbox" id="autoRotate" checked>
+        <span class="sw"></span>Rotar
+      </label>
+      <label class="toggle">
+        <input type="checkbox" id="separate">
+        <span class="sw"></span>Separar
+      </label>
+    </div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ---------- Scene / Renderer ----------
+const wrap = document.getElementById('canvas-wrap');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+wrap.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#e9e9ec');
+scene.fog = new THREE.Fog('#e9e9ec', 55, 110);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.05).texture;
+
+const camera = new THREE.PerspectiveCamera(35, window.innerWidth/window.innerHeight, 0.1, 500);
+camera.position.set(22, 14, 28);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 8;
+controls.maxDistance = 80;
+controls.maxPolarAngle = Math.PI * 0.52;
+controls.target.set(0, 8, 0);
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.45;
+
+// ---------- Lighting ----------
+const hemi = new THREE.HemisphereLight('#ffffff', '#9a9aa3', 0.55);
+scene.add(hemi);
+
+const sun = new THREE.DirectionalLight('#ffffff', 2.3);
+sun.position.set(14, 28, 12);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -25;
+sun.shadow.camera.right = 25;
+sun.shadow.camera.top = 30;
+sun.shadow.camera.bottom = -5;
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 80;
+sun.shadow.bias = -0.0002;
+sun.shadow.radius = 4;
+scene.add(sun);
+
+const fill = new THREE.DirectionalLight('#cfd6e0', 0.6);
+fill.position.set(-12, 10, -8);
+scene.add(fill);
+
+const rim = new THREE.DirectionalLight('#ffffff', 0.5);
+rim.position.set(-6, 14, 14);
+scene.add(rim);
+
+// ---------- Floor ----------
+const floorGeo = new THREE.CircleGeometry(80, 96);
+const floorMat = new THREE.MeshStandardMaterial({
+  color: '#6e6e74',
+  metalness: 0.1,
+  roughness: 0.78,
+});
+const floor = new THREE.Mesh(floorGeo, floorMat);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// concentric rings on floor
+for (let i = 1; i <= 4; i++) {
+  const r = 6 + i * 5;
+  const ringG = new THREE.RingGeometry(r - 0.025, r + 0.025, 96);
+  const ringM = new THREE.MeshBasicMaterial({
+    color: '#5a5a60',
+    transparent: true,
+    opacity: 0.45 - i * 0.08,
+    side: THREE.DoubleSide
+  });
+  const ring = new THREE.Mesh(ringG, ringM);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.005;
+  scene.add(ring);
+}
+
+// ---------- Materials ----------
+const steel = new THREE.MeshStandardMaterial({
+  color: '#d6d6da',
+  metalness: 0.95,
+  roughness: 0.32,
+});
+const steelDark = new THREE.MeshStandardMaterial({
+  color: '#9a9aa0',
+  metalness: 0.95,
+  roughness: 0.42,
+});
+const steelBright = new THREE.MeshStandardMaterial({
+  color: '#e2e2e6',
+  metalness: 0.92,
+  roughness: 0.22,
+});
+const blackPart = new THREE.MeshStandardMaterial({
+  color: '#26272b',
+  metalness: 0.6,
+  roughness: 0.55,
+});
+const nozzleMat = new THREE.MeshStandardMaterial({
+  color: '#1c1d20',
+  metalness: 0.8,
+  roughness: 0.35,
+});
+const innerNozzle = new THREE.MeshStandardMaterial({
+  color: '#0a0b0d',
+  metalness: 0.4,
+  roughness: 0.9,
+  side: THREE.DoubleSide
+});
+
+// ---------- Dimensiones (1u ≈ 4m aprox) ----------
+const R = 1.13;                 // radio cohete (9m / ~8 = 1.13)
+const BOOSTER_H = 17.7;         // alto booster (~71m)
+const SHIP_BODY_H = 8.0;        // cuerpo Starship cilíndrico
+const SHIP_NOSE_H = 4.5;        // nose cone
+const SHIP_H = SHIP_BODY_H + SHIP_NOSE_H;
+const HOTRING_H = 0.55;
+const SEG_H = 0.06;             // grosor de anillos de costuras
+
+// ---------- Helpers ----------
+function ringBand(rOuter, rInner, height, mat, segments=64) {
+  const g = new THREE.CylinderGeometry(rOuter, rInner ?? rOuter, height, segments, 1, false);
+  const m = new THREE.Mesh(g, mat);
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+
+function addWelds(parent, radius, fromY, toY, count, mat) {
+  // bandas horizontales de soldadura cada cierto intervalo
+  const step = (toY - fromY) / count;
+  for (let i = 1; i < count; i++) {
+    const y = fromY + step * i;
+    const seg = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 1.002, radius * 1.002, 0.025, 64),
+      mat
+    );
+    seg.position.y = y;
+    seg.castShadow = false;
+    seg.receiveShadow = true;
+    parent.add(seg);
+  }
+}
+
+// Motor Raptor genérico (con boca acampanada)
+function raptor(radius=0.16, length=0.42, vacuum=false) {
+  const g = new THREE.Group();
+  // Bell (nozzle) — Lathe geometry
+  const points = [];
+  const steps = 20;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    // perfil más acampanado en sea-level, más recto en vacuum
+    const flare = vacuum ? 1.85 : 1.55;
+    const r = radius * (0.55 + Math.pow(t, vacuum ? 1.7 : 2.0) * flare);
+    const y = -length * t;
+    points.push(new THREE.Vector2(r, y));
+  }
+  const bellGeo = new THREE.LatheGeometry(points, 32);
+  const bell = new THREE.Mesh(bellGeo, nozzleMat);
+  bell.castShadow = true; bell.receiveShadow = true;
+  g.add(bell);
+
+  // Interior oscuro
+  const innerGeo = new THREE.LatheGeometry(
+    points.map(p => new THREE.Vector2(p.x * 0.93, p.y + 0.005)), 32
+  );
+  const inner = new THREE.Mesh(innerGeo, innerNozzle);
+  g.add(inner);
+
+  // Bloque del motor (turbobomba) arriba del bell
+  const block = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius * 0.55, radius * 0.55, length * 0.25, 16),
+    steelDark
+  );
+  block.position.y = length * 0.12;
+  block.castShadow = true;
+  g.add(block);
+
+  return g;
+}
+
+// ---------- SUPER HEAVY (Booster) ----------
+function buildBooster() {
+  const G = new THREE.Group();
+
+  // Cuerpo principal segmentado
+  const body = ringBand(R, R, BOOSTER_H, steel, 96);
+  body.position.y = BOOSTER_H / 2;
+  G.add(body);
+
+  // Soldaduras horizontales que simulan los anillos de acero
+  addWelds(G, R, 0.2, BOOSTER_H - 0.6, 22, steelDark);
+
+  // Banda de refuerzo intermedia (cinturón)
+  const beltMid = new THREE.Mesh(
+    new THREE.CylinderGeometry(R * 1.012, R * 1.012, 0.22, 96),
+    steelDark
+  );
+  beltMid.position.y = BOOSTER_H * 0.32;
+  beltMid.castShadow = true; beltMid.receiveShadow = true;
+  G.add(beltMid);
+
+  // Conduit (tubería externa vertical)
+  const conduit = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.07, 0.07, BOOSTER_H * 0.92, 16),
+    steelDark
+  );
+  conduit.position.set(R * 1.04, BOOSTER_H * 0.5, 0);
+  conduit.castShadow = true;
+  G.add(conduit);
+
+  // ----- Hot stage ring (anillo superior con vents) -----
+  const hotRing = new THREE.Group();
+  // Cilindro base con muchas costillas verticales
+  const ringCore = new THREE.Mesh(
+    new THREE.CylinderGeometry(R * 1.05, R * 1.05, HOTRING_H, 96),
+    steelDark
+  );
+  ringCore.castShadow = true; ringCore.receiveShadow = true;
+  hotRing.add(ringCore);
+
+  // Costillas verticales (rejilla)
+  const ribCount = 80;
+  for (let i = 0; i < ribCount; i++) {
+    const a = (i / ribCount) * Math.PI * 2;
+    const rib = new THREE.Mesh(
+      new THREE.BoxGeometry(0.04, HOTRING_H * 0.95, 0.05),
+      steelBright
+    );
+    rib.position.set(Math.cos(a) * R * 1.07, 0, Math.sin(a) * R * 1.07);
+    rib.lookAt(0, rib.position.y, 0);
+    hotRing.add(rib);
+  }
+  hotRing.position.y = BOOSTER_H + HOTRING_H / 2;
+  G.add(hotRing);
+
+  // Plataforma chata sobre hot ring (interfaz con Starship)
+  const topPlate = new THREE.Mesh(
+    new THREE.CylinderGeometry(R * 0.98, R * 0.98, 0.08, 96),
+    steelDark
+  );
+  topPlate.position.y = BOOSTER_H + HOTRING_H + 0.04;
+  G.add(topPlate);
+
+  // ----- Grid fins (4) en la parte alta del booster -----
+  const finY = BOOSTER_H - 1.6;
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const fin = buildGridFin();
+    fin.position.set(Math.cos(a) * (R + 0.5), finY, Math.sin(a) * (R + 0.5));
+    fin.rotation.y = -a + Math.PI / 2;
+    G.add(fin);
+
+    // pivote/hinge en el cuerpo
+    const hinge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.35, 0.35, 0.5),
+      steelDark
+    );
+    hinge.position.set(Math.cos(a) * (R + 0.18), finY, Math.sin(a) * (R + 0.18));
+    hinge.lookAt(0, finY, 0);
+    hinge.castShadow = true;
+    G.add(hinge);
+  }
+
+  // ----- Faldón inferior con aletas de aterrizaje (chines) -----
+  const skirt = new THREE.Mesh(
+    new THREE.CylinderGeometry(R * 1.03, R * 1.03, 1.5, 96, 1, true),
+    steelDark
+  );
+  skirt.position.y = 0.75;
+  skirt.castShadow = true; skirt.receiveShadow = true;
+  G.add(skirt);
+
+  // 4 chines verticales (paneles de protección)
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const chine = new THREE.Mesh(
+      new THREE.BoxGeometry(0.35, 2.2, 0.05),
+      steelBright
+    );
+    chine.position.set(Math.cos(a) * R * 1.06, 1.1, Math.sin(a) * R * 1.06);
+    chine.lookAt(0, chine.position.y, 0);
+    chine.castShadow = true;
+    G.add(chine);
+  }
+
+  // Anillo de transición justo arriba del thrust puck
+  const thrustRing = new THREE.Mesh(
+    new THREE.CylinderGeometry(R * 1.015, R * 1.015, 0.1, 96),
+    steelDark
+  );
+  thrustRing.position.y = 1.55;
+  G.add(thrustRing);
+
+  // ----- 33 motores Raptor en la base -----
+  const engines = new THREE.Group();
+  // Anillo exterior: 20
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2;
+    const e = raptor(0.165, 0.5, false);
+    e.position.set(Math.cos(a) * R * 0.83, 0, Math.sin(a) * R * 0.83);
+    engines.add(e);
+  }
+  // Anillo medio: 10
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 10;
+    const e = raptor(0.15, 0.45, false);
+    e.position.set(Math.cos(a) * R * 0.50, 0.02, Math.sin(a) * R * 0.50);
+    engines.add(e);
+  }
+  // Centro: 3
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const e = raptor(0.15, 0.42, false);
+    e.position.set(Math.cos(a) * R * 0.18, 0.04, Math.sin(a) * R * 0.18);
+    engines.add(e);
+  }
+  engines.position.y = 0.05;
+  G.add(engines);
+
+  // Placa base (thrust puck visible entre motores)
+  const puck = new THREE.Mesh(
+    new THREE.CylinderGeometry(R * 0.98, R * 0.98, 0.18, 96),
+    blackPart
+  );
+  puck.position.y = 0.09;
+  G.add(puck);
+
+  G.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }});
+  return G;
+}
+
+function buildGridFin() {
+  const g = new THREE.Group();
+  const W = 1.4, H = 1.1, T = 0.13;
+  // Marco exterior
+  const frame = new THREE.Mesh(
+    new THREE.BoxGeometry(W, H, T),
+    steelBright
+  );
+  g.add(frame);
+
+  // Rejilla interna: barras horizontales + verticales (más finas)
+  const cells = 6;
+  for (let i = 1; i < cells; i++) {
+    const yPos = -H/2 + (H / cells) * i;
+    const bar = new THREE.Mesh(
+      new THREE.BoxGeometry(W * 0.96, 0.025, T * 0.85),
+      steelDark
+    );
+    bar.position.y = yPos;
+    g.add(bar);
+  }
+  for (let i = 1; i < cells + 2; i++) {
+    const xPos = -W/2 + (W / (cells + 2)) * i;
+    const bar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.025, H * 0.94, T * 0.85),
+      steelDark
+    );
+    bar.position.x = xPos;
+    g.add(bar);
+  }
+  // brazo de articulación
+  const arm = new THREE.Mesh(
+    new THREE.BoxGeometry(0.5, 0.3, 0.18),
+    steelDark
+  );
+  arm.position.x = -W/2 - 0.15;
+  g.add(arm);
+
+  g.children.forEach(c => { c.castShadow = true; c.receiveShadow = true; });
+  return g;
+}
+
+// ---------- STARSHIP (Upper stage) ----------
+function buildStarship() {
+  const G = new THREE.Group();
+
+  // Cuerpo cilíndrico
+  const body = ringBand(R, R, SHIP_BODY_H, steel, 96);
+  body.position.y = SHIP_BODY_H / 2;
+  G.add(body);
+
+  // Soldaduras
+  addWelds(G, R, 0.4, SHIP_BODY_H - 0.3, 10, steelDark);
+
+  // Banda intermedia (estanco común)
+  const midBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(R * 1.008, R * 1.008, 0.16, 96),
+    steelDark
+  );
+  midBand.position.y = SHIP_BODY_H * 0.45;
+  G.add(midBand);
+
+  // Nose cone (perfil oval con punta achatada como Starship)
+  const noseProfile = [];
+  const noseSteps = 32;
+  for (let i = 0; i <= noseSteps; i++) {
+    const t = i / noseSteps;
+    // perfil ogive achatado
+    const y = t * SHIP_NOSE_H;
+    // forma de ojiva: r = R * sqrt(1 - (t)^p)
+    const p = 1.7;
+    let r = R * Math.pow(1 - Math.pow(t, p), 0.55);
+    // achatamiento en la punta
+    if (t > 0.93) r = Math.max(r, R * 0.08 * (1 - t) / 0.07);
+    if (t > 0.99) r = 0;
+    noseProfile.push(new THREE.Vector2(Math.max(r, 0.001), y));
+  }
+  const noseGeo = new THREE.LatheGeometry(noseProfile, 96);
+  const nose = new THREE.Mesh(noseGeo, steel);
+  nose.position.y = SHIP_BODY_H;
+  nose.castShadow = true; nose.receiveShadow = true;
+  G.add(nose);
+
+  // Banda inferior del nose (línea de unión)
+  const noseSeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(R * 1.008, R * 1.008, 0.1, 96),
+    steelDark
+  );
+  noseSeam.position.y = SHIP_BODY_H + 0.05;
+  G.add(noseSeam);
+
+  // ---- Forward flaps (2 superiores, pequeñas) ----
+  const fwdFlapY = SHIP_BODY_H + SHIP_NOSE_H * 0.45;
+  for (let s = 0; s < 2; s++) {
+    const flap = buildFlap(1.05, 0.85, 0.11, true);
+    const sign = s === 0 ? 1 : -1;
+    // Pegados al nose, en lados opuestos
+    flap.position.set(0, fwdFlapY, sign * (R * 0.78));
+    flap.rotation.z = sign * Math.PI / 9;  // ligeramente angulada hacia fuera
+    flap.rotation.x = sign * Math.PI / 2;
+    G.add(flap);
+  }
+
+  // ---- Aft flaps (2 inferiores, grandes) ----
+  const aftFlapY = SHIP_BODY_H * 0.15;
+  for (let s = 0; s < 2; s++) {
+    const flap = buildFlap(2.0, 1.7, 0.13, false);
+    const sign = s === 0 ? 1 : -1;
+    flap.position.set(0, aftFlapY, sign * (R * 0.85));
+    flap.rotation.z = sign * Math.PI / 14;
+    flap.rotation.x = sign * Math.PI / 2;
+    G.add(flap);
+  }
+
+  // ---- Motores Starship (3 Raptor SL + 3 Raptor Vacuum) ----
+  const eng = new THREE.Group();
+  // 3 Sea-Level en el centro
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
+    const e = raptor(0.16, 0.45, false);
+    e.position.set(Math.cos(a) * R * 0.22, 0, Math.sin(a) * R * 0.22);
+    eng.add(e);
+  }
+  // 3 Vacuum (más grandes, en anillo exterior)
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 - Math.PI / 6;
+    const e = raptor(0.28, 0.85, true);
+    e.position.set(Math.cos(a) * R * 0.58, -0.05, Math.sin(a) * R * 0.58);
+    eng.add(e);
+  }
+  eng.position.y = 0.05;
+  G.add(eng);
+
+  // Thrust puck inferior
+  const puck = new THREE.Mesh(
+    new THREE.CylinderGeometry(R * 0.97, R * 0.97, 0.14, 96),
+    blackPart
+  );
+  puck.position.y = 0.07;
+  G.add(puck);
+
+  // Pequeño detalle: tubo vertical (downcomer visible en una cara)
+  const downcomer = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.06, SHIP_BODY_H * 0.85, 16),
+    steelDark
+  );
+  downcomer.position.set(R * 1.02, SHIP_BODY_H * 0.42, 0);
+  G.add(downcomer);
+
+  G.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }});
+  return G;
+}
+
+function buildFlap(length, width, thickness, small) {
+  // Aleta tipo "ala de pingüino" — trapecio levemente redondeado
+  const shape = new THREE.Shape();
+  const L = length, W = width;
+  shape.moveTo(-L * 0.5, -W * 0.5);
+  shape.lineTo(L * 0.5, -W * 0.42);
+  shape.lineTo(L * 0.4, W * 0.5);
+  shape.lineTo(-L * 0.5, W * 0.5);
+  shape.lineTo(-L * 0.5, -W * 0.5);
+
+  const ext = new THREE.ExtrudeGeometry(shape, {
+    depth: thickness,
+    bevelEnabled: true,
+    bevelThickness: 0.02,
+    bevelSize: 0.02,
+    bevelSegments: 2,
+    steps: 1
+  });
+  ext.center();
+  const flap = new THREE.Mesh(ext, steel);
+  flap.castShadow = true; flap.receiveShadow = true;
+
+  // Bisagra (cilindro corto en el borde interior)
+  const hinge = new THREE.Mesh(
+    new THREE.CylinderGeometry(thickness * 0.55, thickness * 0.55, W * 0.95, 16),
+    steelDark
+  );
+  hinge.rotation.x = Math.PI / 2;
+  hinge.position.set(-L * 0.48, 0, 0);
+
+  const g = new THREE.Group();
+  g.add(flap);
+  g.add(hinge);
+  return g;
+}
+
+// ---------- Ensamble ----------
+const rocketGroup = new THREE.Group();
+const booster = buildBooster();
+const starship = buildStarship();
+
+rocketGroup.add(booster);
+rocketGroup.add(starship);
+
+// Starship se posiciona arriba del booster + hot stage ring
+const STACK_GAP_BASE = BOOSTER_H + HOTRING_H + 0.1;
+starship.position.y = STACK_GAP_BASE;
+
+scene.add(rocketGroup);
+
+// ---------- UI / Estado ----------
+const state = {
+  view: 'full',
+  separate: false,
+  autoRotate: true
+};
+
+const viewBtns = document.querySelectorAll('#viewSeg button');
+const viewLabel = document.getElementById('viewLabel');
+const separateChk = document.getElementById('separate');
+const autoRotateChk = document.getElementById('autoRotate');
+
+viewBtns.forEach(b => b.addEventListener('click', () => {
+  viewBtns.forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  state.view = b.dataset.view;
+  applyView();
+}));
+
+separateChk.addEventListener('change', e => {
+  state.separate = e.target.checked;
+});
+
+autoRotateChk.addEventListener('change', e => {
+  state.autoRotate = e.target.checked;
+  controls.autoRotate = e.target.checked;
+});
+
+const camTargets = {
+  full:    { camPos: new THREE.Vector3(22, 14, 28), target: new THREE.Vector3(0, 11, 0) },
+  ship:    { camPos: new THREE.Vector3(14, 24, 16), target: new THREE.Vector3(0, 23, 0) },
+  booster: { camPos: new THREE.Vector3(18, 9, 22),  target: new THREE.Vector3(0, 9, 0) }
+};
+
+function applyView() {
+  const t = camTargets[state.view];
+  animateCamera(t.camPos, t.target);
+
+  // Visibilidad
+  if (state.view === 'full') {
+    booster.visible = true; starship.visible = true;
+    viewLabel.textContent = 'Vista completa';
+  } else if (state.view === 'ship') {
+    booster.visible = false; starship.visible = true;
+    viewLabel.textContent = 'Starship · 2ª etapa';
+    // Posicionar starship cerca del suelo cuando se ve sola
+    starship.position.y = THREE.MathUtils.lerp(starship.position.y, 0, 1);
+  } else {
+    booster.visible = true; starship.visible = false;
+    viewLabel.textContent = 'Super Heavy · 1ª etapa';
+  }
+}
+
+// Cuando volvemos a 'full' reposicionamos starship arriba
+function syncStackPosition(dt) {
+  let targetY;
+  if (state.view === 'ship') {
+    targetY = 0;
+  } else if (state.separate) {
+    targetY = STACK_GAP_BASE + 3.5;  // separación vertical visible
+  } else {
+    targetY = STACK_GAP_BASE;
+  }
+  starship.position.y += (targetY - starship.position.y) * Math.min(dt * 3, 0.2);
+}
+
+// ---------- Cámara animada ----------
+const camTween = {
+  active: false,
+  fromPos: new THREE.Vector3(),
+  toPos: new THREE.Vector3(),
+  fromTarget: new THREE.Vector3(),
+  toTarget: new THREE.Vector3(),
+  t: 0,
+  dur: 1.0
+};
+function animateCamera(toPos, toTarget) {
+  camTween.fromPos.copy(camera.position);
+  camTween.toPos.copy(toPos);
+  camTween.fromTarget.copy(controls.target);
+  camTween.toTarget.copy(toTarget);
+  camTween.t = 0;
+  camTween.active = true;
+}
+function easeInOut(t) { return t < 0.5 ? 2*t*t : 1 - Math.pow(-2*t+2, 2)/2; }
+
+// ---------- Resize ----------
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---------- Animation loop ----------
+const clock = new THREE.Clock();
+function tick() {
+  const dt = clock.getDelta();
+
+  if (camTween.active) {
+    camTween.t += dt / camTween.dur;
+    const k = Math.min(camTween.t, 1);
+    const e = easeInOut(k);
+    camera.position.lerpVectors(camTween.fromPos, camTween.toPos, e);
+    controls.target.lerpVectors(camTween.fromTarget, camTween.toTarget, e);
+    if (k >= 1) camTween.active = false;
+  }
+
+  syncStackPosition(dt);
+
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+tick();
+
+// Quitar loader
+setTimeout(() => document.getElementById('loader').classList.add('hidden'), 350);
